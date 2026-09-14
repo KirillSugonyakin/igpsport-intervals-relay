@@ -1,0 +1,22 @@
+services:
+  relay:
+    build:
+      context: .
+    image: relay-to-intervals:latest
+    container_name: relay-to-intervals
+    restart: unless-stopped
+    env_file:
+      - ${ENV_FILE:-prod.env}
+    volumes:
+      - ./data/fits:/data/fits
+      - ./data/state:/data/state
+    healthcheck:
+      test: ["CMD", "python3", "/app/scripts/relay_health.py", "check", "--path", "/tmp/relay-health.json"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "2m"
+        max-file: "5"
