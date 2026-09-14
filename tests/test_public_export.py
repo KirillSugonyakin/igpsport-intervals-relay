@@ -47,6 +47,10 @@ def committed_source(tmp_path):
     write(source / "data" / "fits" / ".gitkeep", "")
     write(source / "data" / "state" / ".gitkeep", "")
     write(source / "public" / "README.md", "# Public relay\n")
+    write(
+        source / "public" / "docs" / "configuration.md",
+        "# Public configuration\n",
+    )
     write(source / "public" / "AGENTS.md", "# Public agent guide\n")
     write(source / "public" / "SECURITY.md", "# Security\n")
     write(source / "public" / "LICENSE", "MIT License\n")
@@ -82,15 +86,18 @@ def test_export_creates_only_the_public_allowlist(tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert (output / "README.md").read_text() == "# Public relay\n"
+    assert (output / "docs" / "configuration.md").read_text() == (
+        "# Public configuration\n"
+    )
     assert (output / "AGENTS.md").read_text() == "# Public agent guide\n"
     assert (output / "scripts" / "sync-loop.sh").exists()
     assert (output / "tests" / "test_safe.py").exists()
-    assert not (output / "docs").exists()
     assert not (output / "public").exists()
     manifest = json.loads((output / ".public-export-manifest.json").read_text())
     assert manifest["format"] == 1
     assert "source_ref" not in manifest
     assert "AGENTS.md" in manifest["files"]
+    assert "docs/configuration.md" in manifest["files"]
     assert all("agent-notes" not in path for path in manifest["files"])
 
 
@@ -151,6 +158,21 @@ def test_export_rejects_private_email_without_echoing_it(tmp_path):
 
     assert result.returncode != 0
     assert "private_email" in result.stderr
+    assert marker not in result.stderr
+
+
+def test_export_rejects_windows_user_profile_path_without_echoing_it(tmp_path):
+    source = committed_source(tmp_path)
+    marker = r"C:\Users\ExamplePerson\private-checkout"
+    write(source / "public" / "README.md", marker + "\n")
+    assert git(source, "add", "public/README.md").returncode == 0
+    assert git(source, "commit", "-m", "bad local path").returncode == 0
+    assert git(source, "tag", "-f", SOURCE_REF).returncode == 0
+
+    result = export(source, tmp_path / "public")
+
+    assert result.returncode != 0
+    assert "private_marker" in result.stderr
     assert marker not in result.stderr
 
 

@@ -42,7 +42,9 @@ def test_prepare_creates_a_review_branch_with_only_exported_files(tmp_path):
     assert git(public, "branch", "--show-current").stdout.strip() == "main"
     assert (public / "README.md").read_text() == "# Public relay\n"
     assert (public / "AGENTS.md").exists()
-    assert not (public / "docs").exists()
+    assert (public / "docs" / "configuration.md").read_text() == (
+        "# Public configuration\n"
+    )
     assert git(public, "status", "--short").stdout
 
 

@@ -34,6 +34,7 @@ OVERLAYS = {
     "public/LICENSE": "LICENSE",
     "public/THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
 }
+OVERLAY_DIRECTORIES = {"public/docs/": "docs/"}
 SIGNATURES = (
     re.compile(rb"-----BEGIN(?: [A-Z]+)? PRIVATE KEY-----"),
     re.compile(rb"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
@@ -44,6 +45,7 @@ EMAIL = re.compile(rb"\b[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b")
 PRIVATE_MARKERS = (
     re.compile(b"_".join((b"RELAY", b"DEPLOY", b"TARGET")), re.IGNORECASE),
     re.compile(rb"/home/[A-Za-z0-9_.-]+", re.IGNORECASE),
+    re.compile(rb"[A-Za-z]:\\Users\\[A-Za-z0-9_.-]+", re.IGNORECASE),
     re.compile(rb"wsl\.localhost", re.IGNORECASE),
     re.compile(b" ".join((b"production", b"server")), re.IGNORECASE),
 )
@@ -105,6 +107,10 @@ def allowed_paths(paths: set[str]) -> dict[str, str]:
         if source not in paths:
             raise ExportError(f"missing_public_asset:{PurePosixPath(source).name}")
         selected[source] = destination
+    for source_prefix, destination_prefix in OVERLAY_DIRECTORIES.items():
+        for path in paths:
+            if path.startswith(source_prefix):
+                selected[path] = destination_prefix + path.removeprefix(source_prefix)
     return selected
 
 
