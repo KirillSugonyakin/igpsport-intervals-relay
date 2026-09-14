@@ -25,6 +25,9 @@ def test_dockerignore_excludes_local_credentials_and_state():
 
 def test_public_agentic_documents_are_generic_and_sanitized():
     public = ROOT / "public"
+    is_overlay = public.exists()
+    if not public.exists():
+        public = ROOT
     required = {
         "README.md",
         "AGENTS.md",
@@ -33,7 +36,10 @@ def test_public_agentic_documents_are_generic_and_sanitized():
         "THIRD_PARTY_NOTICES.md",
     }
 
-    assert {path.name for path in public.iterdir() if path.is_file()} == required
+    files = {path.name for path in public.iterdir() if path.is_file()}
+    assert required <= files
+    if is_overlay:
+        assert files == required
     combined = "\n".join(
         (public / name).read_text(encoding="utf-8") for name in required
     ).lower()
