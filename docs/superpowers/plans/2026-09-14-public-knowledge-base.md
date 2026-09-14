@@ -101,6 +101,6 @@
 
 - [x] Run focused exporter and public-asset tests.
 - [x] Run the complete offline pytest suite and Bash syntax checks.
-- [ ] Export from the selected public tag into an empty staging directory.
-- [ ] Run privacy, forbidden-file, placeholder-secret, and relative-link checks on the staged tree.
-- [ ] Review the full public diff, commit it, push it, and verify the remote revision.
+- [x] Export from the selected public tag into an empty staging directory.
+- [x] Run privacy, forbidden-file, placeholder-secret, and relative-link checks on the staged tree.
+- [x] Review the full public diff, commit it, push it, and verify the remote revision.
