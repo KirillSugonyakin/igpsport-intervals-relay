@@ -1,6 +1,7 @@
 """Run via docker run --network none --entrypoint python3 -i IMAGE < this file."""
 
 import json
+import inspect
 import os
 import sqlite3
 import subprocess
@@ -16,10 +17,14 @@ from intervalssync.igpsport.profile_sync import (
 )
 from intervalssync.igpsport.zone_map import ZONE_ADAPTER_VERSION
 from intervalssync.intervals_icu import ActivityUploadResult
+from intervalssync.igpsport.core import sync
+from intervalssync.gui.config import AppConfig
 
 
 assert CliConfig().uploaded_activities == {}
 assert SyncResult().linked == 0
+assert "on_activity_map" in inspect.signature(sync).parameters
+assert AppConfig().uploaded_activities == {}
 assert (WorkoutUploadResult().updated, WorkoutUploadResult().recreated) == (0, 0)
 assert parse_rider_fields("hr_zones").effective == ("max_hr", "lthr", "hr_zones")
 assert RiderSettingsSyncResult((), (), {}, {}, 0, 0, 0, 0, 0, 0).failed == 0

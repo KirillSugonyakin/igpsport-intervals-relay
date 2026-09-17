@@ -27,6 +27,11 @@ Intervals.icu may recognize a FIT file by content even when an existing
 activity has a different external ID. In that case the relay records the
 existing activity as linked and does not rewrite its external ID.
 
+Verified discovery and pruning results are saved before FIT processing. Each
+successful upload or link is checkpointed before sport-type changes or the next
+ride, so a later network error cannot discard an already confirmed identity.
+These checkpoints are supported by both the underlying CLI and GUI.
+
 ## Planned workouts
 
 `upload-workouts` examines today through `WORKOUT_DAYS_AHEAD`, seven days by

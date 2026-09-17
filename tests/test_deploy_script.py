@@ -25,7 +25,7 @@ def test_dockerfile_pins_reviewed_intervalssync_fork_commit():
     ) in DOCKERFILE_TEXT
     assert (
         "ARG INTERVALSSYNC_REF="
-        "ac6eee318d5c6e6e29d513d59a283d7f2a601e50"
+        "e8ce2e906c2976499c07b65f61801a914f033206"
     ) in DOCKERFILE_TEXT
     assert (
         '"git+${INTERVALSSYNC_REPOSITORY}@${INTERVALSSYNC_REF}"'
@@ -50,3 +50,14 @@ def test_dockerfile_copies_state_recorder():
         "COPY scripts/reconcile-workout-state.py "
         "/app/scripts/reconcile-workout-state.py"
     ) in DOCKERFILE_TEXT
+
+
+def test_build_context_excludes_credentials_state_and_local_artifacts():
+    rules = Path(".dockerignore").read_text(encoding="utf-8").splitlines()
+    for rule in (
+        ".env", "*.env", "prod.env", "data/", "*.fit", "*.db",
+        "*.sqlite*", "*.log", ".git/", ".worktrees/", ".venv/",
+        ".superpowers/", "__pycache__/",
+    ):
+        assert rule in rules
+    assert "!.env.example" in rules
