@@ -36,6 +36,10 @@ def committed_source(tmp_path):
     assert git(source, "config", "user.name", "Test User").returncode == 0
     write(source / "Dockerfile", "FROM scratch\n")
     write(source / "docker-compose.yml", "services: {}\n")
+    write(source / "docker-compose.coros-auth.yml", "services: {}\n")
+    write(source / "docker-compose.netdata.yml", "services: {}\n")
+    write(source / "netdata" / "coros-relay.conf", "# Test alert\n")
+    write(source / "netdata" / "local.conf", "# Local configuration\n")
     write(source / ".env.example", "API_KEY=placeholder\n")
     write(source / ".gitignore", "prod.env\n")
     write(source / ".dockerignore", "prod.env\n")
@@ -44,6 +48,7 @@ def committed_source(tmp_path):
     write(source / "deploy.sh", "#!/usr/bin/env bash\n")
     write(source / "scripts" / "sync-loop.sh", "#!/usr/bin/env bash\n")
     write(source / "tests" / "test_safe.py", "def test_safe():\n    assert True\n")
+    write(source / "tests" / "test_intervals_to_coros_poc.py", "# Private research test\n")
     write(source / "data" / "fits" / ".gitkeep", "")
     write(source / "data" / "state" / ".gitkeep", "")
     write(source / "public" / "README.md", "# Public relay\n")
@@ -92,6 +97,11 @@ def test_export_creates_only_the_public_allowlist(tmp_path):
     assert (output / "AGENTS.md").read_text() == "# Public agent guide\n"
     assert (output / "scripts" / "sync-loop.sh").exists()
     assert (output / "tests" / "test_safe.py").exists()
+    assert not (output / "tests" / "test_intervals_to_coros_poc.py").exists()
+    assert (output / "docker-compose.coros-auth.yml").exists()
+    assert (output / "docker-compose.netdata.yml").exists()
+    assert (output / "netdata" / "coros-relay.conf").exists()
+    assert not (output / "netdata" / "local.conf").exists()
     assert not (output / "public").exists()
     manifest = json.loads((output / ".public-export-manifest.json").read_text())
     assert manifest["format"] == 1

@@ -9,8 +9,9 @@ import tempfile
 from pathlib import Path
 
 from intervalssync.cli.config import CliConfig
+from intervalssync.cli.main import _build_parser
 from intervalssync.igpsport.core import SyncResult
-from intervalssync.igpsport.workout import WorkoutUploadResult
+from intervalssync.igpsport.workout import WorkoutUploadResult, icu_workout_doc_to_igps
 from intervalssync.igpsport.profile_sync import (
     RiderSettingsSyncResult,
     parse_rider_fields,
@@ -20,6 +21,10 @@ from intervalssync.intervals_icu import ActivityUploadResult
 from intervalssync.igpsport.core import sync
 from intervalssync.gui.config import AppConfig
 
+
+scripts = Path(os.environ.get("RELAY_SMOKE_SCRIPTS", "/app/scripts")).resolve()
+for command in ("authorize-coros", "export-coros-activities"):
+    assert command in _build_parser()._subparsers._group_actions[0].choices
 
 assert CliConfig().uploaded_activities == {}
 assert SyncResult().linked == 0
@@ -33,6 +38,25 @@ created_upload = ActivityUploadResult("i-created", created=True)
 linked_upload = ActivityUploadResult("i-linked", created=False)
 assert (created_upload.activity_id, created_upload.created) == ("i-created", True)
 assert (linked_upload.activity_id, linked_upload.created) == ("i-linked", False)
+
+
+ramp = icu_workout_doc_to_igps(
+    "Synthetic ramp",
+    "",
+    {
+        "steps": [
+            {
+                "duration": 120,
+                "ramp": True,
+                "power": {"start": 60, "end": 100, "units": "%ftp"},
+            }
+        ]
+    },
+)
+assert ramp is not None
+steps = ramp["data"]["structure"]
+assert [step["length"]["value"] for step in steps] == [60, 60]
+assert [step["intensityTarget"]["minValue"] for step in steps] == [70, 90]
 
 
 with tempfile.TemporaryDirectory() as directory:
@@ -68,6 +92,12 @@ elif command == 'upload-workouts':
     else:
         payload.update(listed=1, uploaded=0, updated=0, recreated=0, skipped=1,
                        conflicted=0, description_truncated=0, no_steps=0, failed=0)
+elif command == 'export-coros-activities':
+    db_path = Path(sys.argv[sys.argv.index('--db-path')+1])
+    import sqlite3
+    with sqlite3.connect(db_path) as db:
+        db.execute('select job_id from coros_activity_exports limit 0')
+    payload.update(source='coros', listed=1, downloaded=1, uploaded=1, pending=1, failed=0)
 elif command == 'sync-rider-settings':
     payload.update(selected=10, updated=0, verified=0, unchanged=10,
                    source_missing=0, failed=0,
@@ -80,14 +110,14 @@ print(json.dumps(payload))
     collector.write_text("""import sys,argparse
 from pathlib import Path
 from datetime import datetime,timezone
-sys.path.insert(0,'/app/scripts')
+sys.path.insert(0,__RELAY_SCRIPTS__)
 from relay_observations import normalize_event,make_observation,write_json
 p=argparse.ArgumentParser()
 for key in ('env-file','scan-id','oldest','newest','events-json','live-ids-json'): p.add_argument('--'+key)
 a=p.parse_args()
 items=[normalize_event(dict(id=12345,name='Synthetic',type='Ride',category='WORKOUT',start_date_local=a.oldest+'T00:00:00',workout_doc={'steps':[{'duration':60}]}))] if a.events_json else [67890]
 write_json(Path(a.events_json or a.live_ids_json),make_observation(items,scan_id=a.scan_id,oldest=a.oldest,newest=a.newest,observed_at=datetime.now(timezone.utc).isoformat()))
-""")
+""".replace("__RELAY_SCRIPTS__", repr(str(scripts))))
     scenarios = (
         (
             "sync-activities",
@@ -95,6 +125,12 @@ write_json(Path(a.events_json or a.live_ids_json),make_observation(items,scan_id
             ["sync-activities", "sync-activities"],
         ),
         ("upload-workouts", {"RELAY_MODE": "upload-workouts"}, ["upload-workouts"]),
+        (
+            "coros-export",
+            {"RELAY_MODES": "sync-activities,export-coros-activities",
+             "COROS_EXPORT_START_DATE": "2026-01-01"},
+            ["sync-activities", "export-coros-activities"],
+        ),
         (
             "combined",
             {"RELAY_MODES": "sync-activities,upload-workouts"},
@@ -128,8 +164,11 @@ write_json(Path(a.events_json or a.live_ids_json),make_observation(items,scan_id
             **mode_env,
             **repeat_env,
         )
+        metrics_file = state / "coros.json"
+        if scenario == "coros-export":
+            env["COROS_METRICS_FILE"] = str(metrics_file)
         result = subprocess.run(
-            ["bash", "/app/scripts/sync-loop.sh"],
+            ["bash", str(scripts / "sync-loop.sh")],
             env=env,
             capture_output=True,
             text=True,
@@ -139,7 +178,7 @@ write_json(Path(a.events_json or a.live_ids_json),make_observation(items,scan_id
         health = subprocess.run(
             [
                 "python3",
-                "/app/scripts/relay_health.py",
+                str(scripts / "relay_health.py"),
                 "check",
                 "--path",
                 str(state / "health.json"),
@@ -180,6 +219,16 @@ write_json(Path(a.events_json or a.live_ids_json),make_observation(items,scan_id
                     """select uploaded,updated,recreated,skipped,conflicted,failed
                        from sync_runs order by id"""
                 ).fetchall() == [(0, 1, 0, 0, 0, 0), (0, 0, 0, 1, 0, 0)]
+            if scenario == "coros-export":
+                assert conn.execute(
+                    "select uploaded,pending from sync_runs where mode='export-coros-activities'"
+                ).fetchall() == [(1, 1)]
+                metrics_probe = subprocess.run(
+                    ["python3", str(scripts / "coros_netdata.py"), "--snapshot", str(metrics_file), "--once"],
+                    check=True, capture_output=True, text=True, timeout=5,
+                )
+                assert "SET healthy = 1" in metrics_probe.stdout
+                assert "SET pending = 1" in metrics_probe.stdout
             if scenario == "rider-settings":
                 assert conn.execute(
                     """select selected,updated,verified,unchanged,

@@ -29,6 +29,7 @@ Never commit the completed environment file or paste it into an issue.
 | `sync-activities` | iGPSPORT -> Intervals.icu | Downloads original FIT activities and uploads them to Intervals.icu. |
 | `upload-workouts` | Intervals.icu -> iGPSPORT | Publishes structured workouts in the upcoming calendar window. |
 | `sync-rider-settings` | Intervals.icu -> iGPSPORT | Transfers and verifies supported cycling profile fields. |
+| `export-coros-activities` | Intervals.icu -> COROS | Exports eligible completed activities and verifies delivery. |
 
 The configured order is preserved. Empty, duplicate, or unknown entries stop
 startup with a configuration error. Each mode runs once immediately after the
@@ -92,6 +93,11 @@ See [Activity and workout synchronization](synchronization.md).
 Supported field names are `ftp`, `power_zones`, `max_hr`, `lthr`, `hr_zones`,
 `resting_hr`, `weight`, `height`, `birth_date`, and `sex`. Zone dependencies
 are expanded automatically. Details are in [Rider settings](rider-settings.md).
+
+## COROS export
+
+Optional export and reauthorization settings are covered in the
+[COROS activity export guide](coros.md).
 
 ## State and health
 

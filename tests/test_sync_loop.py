@@ -101,6 +101,10 @@ if [[ "$1" == "upload-workouts" ]]; then
   printf '{{"ok": true, "source": "igpsport", "listed": 2, "uploaded": 1, "skipped": 1, "failed": 0, "uploaded_map": {{"12345": 67890}}}}\\n'
   exit 0
 fi
+if [[ "$1" == "export-coros-activities" ]]; then
+  printf '{{"ok": true, "listed": 1, "verified": 1, "unsupported": 1}}\n'
+  exit 0
+fi
 if [[ "$1" == "sync-rider-settings" ]]; then
   count_file="${{INTERVALSSYNC_FAKE_COUNT_FILE}}.rider"
   count=0
@@ -124,6 +128,14 @@ exit 64
     )
     linux_run(["chmod", "+x", to_wsl_path(fake)])
     return bin_dir
+
+
+def test_runtime_database_is_owner_only(workspace_tmp_path):
+    env = base_env(workspace_tmp_path, make_fake_intervalssync(workspace_tmp_path))
+    result = run_script(env)
+    assert result.returncode == 0, result.stderr
+    database = workspace_tmp_path / "state" / "relay.db"
+    assert int(stat_mode(database), 8) & 0o077 == 0
 
 
 def base_env(tmp_path: Path, bin_dir: Path) -> dict[str, str]:
@@ -181,6 +193,8 @@ def run_script(
             "SYNC_INTERVAL_SECONDS",
             "RELAY_MODE",
             "RELAY_MODES",
+            "COROS_EXPORT_START_DATE",
+            "COROS_METRICS_FILE",
             "ACTIVITY_SYNC_INTERVAL_SECONDS",
             "ACTIVITY_SYNC_TIMEOUT_SECONDS",
             "WORKOUT_SYNC_INTERVAL_SECONDS",
@@ -301,7 +315,7 @@ def test_writes_private_upstream_env_and_invokes_check_then_sync(workspace_tmp_p
     assert "super-secret-api-key" not in result.stdout
 
 
-def test_secret_env_umask_keeps_state_files_owner_only(workspace_tmp_path):
+def test_secret_env_and_state_files_are_owner_only(workspace_tmp_path):
     tmp_path = workspace_tmp_path
     bin_dir = make_fake_intervalssync(tmp_path)
     env = base_env(tmp_path, bin_dir)
@@ -1219,3 +1233,40 @@ def test_failed_state_writer_does_not_stop_recurring_cycles(workspace_tmp_path):
         == 2
     )
     assert result.stdout.count("code=state_write_failed") == 2
+
+
+def test_coros_export_uses_same_database_and_respects_start_date(workspace_tmp_path):
+    env = base_env(workspace_tmp_path, make_fake_intervalssync(workspace_tmp_path))
+    today = linux_run(["date", "-u", "+%F"], timeout=5, check=True).stdout.strip()
+    env["RELAY_MODES"] = "sync-activities,export-coros-activities"
+    env["COROS_EXPORT_START_DATE"] = today
+    result = run_script(env)
+    assert result.returncode == 0, result.stderr + result.stdout
+    command = (workspace_tmp_path / "commands.log").read_text().splitlines()[-1]
+    assert command.startswith("export-coros-activities ")
+    assert f"--db-path {env['SQLITE_DB_PATH']}" in command
+    assert f"--oldest {today} --newest {today}" in command
+    assert query_sqlite_rows(
+        workspace_tmp_path / "state" / "relay.db",
+        "select mode, unsupported from sync_runs order by id",
+    ) == [["sync-activities", None], ["export-coros-activities", 1]]
+
+
+def test_coros_export_publishes_monitoring_snapshot(workspace_tmp_path):
+    env = base_env(workspace_tmp_path, make_fake_intervalssync(workspace_tmp_path))
+    today = linux_run(["date", "-u", "+%F"], timeout=5, check=True).stdout.strip()
+    env["RELAY_MODES"] = "sync-activities,export-coros-activities"
+    env["COROS_EXPORT_START_DATE"] = today
+    snapshot = workspace_tmp_path / "metrics" / "coros.json"
+    snapshot.parent.mkdir()
+    env["COROS_METRICS_FILE"] = to_wsl_path(snapshot)
+
+    result = run_script(env)
+
+    assert result.returncode == 0, result.stderr + result.stdout
+    metrics = json.loads(snapshot.read_text())
+    assert metrics["ok"] is True
+    assert metrics["interval"] == 1800
+    assert metrics["counts"]["verified"] == 1
+    assert metrics["counts"]["unsupported"] == 1
+    assert int(stat_mode(snapshot), 8) == 0o644

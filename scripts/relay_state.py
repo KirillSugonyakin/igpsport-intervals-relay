@@ -2,6 +2,8 @@
 
 import sqlite3
 
+COROS_SCHEMA_VERSION = 8
+
 MIGRATIONS = (
     (
         """
@@ -128,22 +130,95 @@ MIGRATIONS = (
         alter table sync_runs add column source_missing integer
         """,
     ),
+    (
+        """
+        alter table sync_runs add column unsupported integer
+        """,
+        """
+        alter table sync_runs add column verification_failed integer
+        """,
+    ),
+    (
+        """
+        create table if not exists coros_activity_exports (
+          account text not null,
+          activity_id text not null,
+          state text not null check (state in (
+            'pending', 'retry', 'staging', 'submitting', 'accepted', 'verified', 'held'
+          )),
+          first_seen_at integer not null,
+          next_attempt_at integer not null,
+          local_day text,
+          start_time integer,
+          duration_seconds integer,
+          provider_id text,
+          fit_sha256 text,
+          trace_sha256 text,
+          claim_token text,
+          job_id text,
+          label_id text,
+          attempt_count integer not null default 0,
+          reason text,
+          primary key (account, activity_id),
+          unique (account, provider_id),
+          unique (account, fit_sha256),
+          unique (account, label_id)
+        )
+        """,
+        """
+        create table if not exists coros_export_backoff (
+          account text primary key,
+          retry_at integer not null
+        )
+        """,
+        """
+        create index if not exists coros_activity_exports_due
+          on coros_activity_exports (account, state, next_attempt_at)
+        """,
+    ),
+    ("""create table if not exists coros_uncertain_matches (
+    account text not null, activity_id text not null, last_cycle text not null,
+    checks integer not null check (checks between 1 and 2),
+    primary key (account, activity_id)
+    )""",),
+    (
+        "alter table coros_activity_exports add column compatibility_original_sha256 text",
+        "alter table coros_activity_exports add column compatibility_original_job_id text",
+    ),
 )
 
 
 def init_db(conn: sqlite3.Connection) -> None:
-    version = conn.execute("pragma user_version").fetchone()[0]
-    if version > len(MIGRATIONS):
-        raise ValueError("unsupported_schema")
     if conn.in_transaction:
         raise ValueError("migration_requires_idle_connection")
-    for index in range(version, len(MIGRATIONS)):
-        conn.execute("begin immediate")
-        try:
+    conn.execute("begin immediate")
+    try:
+        version = conn.execute("pragma user_version").fetchone()[0]
+        if version > len(MIGRATIONS):
+            raise ValueError("unsupported_schema")
+        for index in range(version, len(MIGRATIONS)):
+            if index + 1 == COROS_SCHEMA_VERSION:
+                # The isolated COROS pilot and production used different
+                # version 7 migrations. Preserve both sets of run counters.
+                columns = {row[1] for row in conn.execute("pragma table_info(sync_runs)")}
+                for column in ("pending", "verification_failed"):
+                    if column not in columns:
+                        conn.execute(f"alter table sync_runs add column {column} integer")
             for statement in MIGRATIONS[index]:
                 conn.execute(statement)
             conn.execute(f"pragma user_version={index + 1}")
-            conn.commit()
-        except Exception:
-            conn.rollback()
-            raise
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+
+
+if __name__ == "__main__":
+    import sys
+    from contextlib import closing
+    from pathlib import Path
+
+    path = Path(sys.argv[1])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(path)) as connection:
+        init_db(connection)

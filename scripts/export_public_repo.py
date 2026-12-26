@@ -21,12 +21,16 @@ ROOT_FILES = {
     ".gitignore",
     "Dockerfile",
     "deploy.sh",
+    "docker-compose.coros-auth.yml",
+    "docker-compose.netdata.yml",
     "docker-compose.yml",
+    "netdata/coros-relay.conf",
     "pytest.ini",
     "requirements-dev.txt",
 }
 DIRECTORIES = ("scripts/", "tests/")
 DATA_FILES = {"data/fits/.gitkeep", "data/state/.gitkeep"}
+PRIVATE_TESTS = {"tests/test_intervals_to_coros_poc.py"}
 OVERLAYS = {
     "public/README.md": "README.md",
     "public/AGENTS.md": "AGENTS.md",
@@ -91,16 +95,25 @@ def assert_clean(root: Path) -> None:
         raise ExportError("dirty_source")
 
 
-def tracked_paths(root: Path, ref: str) -> set[str]:
-    result = git(root, "ls-tree", "-r", "--name-only", ref)
+def tracked_paths(root: Path, ref: str) -> tuple[set[str], set[str]]:
+    result = git(root, "ls-tree", "-rz", ref)
     if result.returncode:
         raise ExportError("source_listing_failed")
-    return {line for line in result.stdout.splitlines() if line}
+    paths = set()
+    nonregular = set()
+    for entry in result.stdout.split("\0"):
+        if not entry:
+            continue
+        metadata, path = entry.split("\t", 1)
+        paths.add(path)
+        if metadata.split()[0] not in {"100644", "100755"}:
+            nonregular.add(path)
+    return paths, nonregular
 
 
 def allowed_paths(paths: set[str]) -> dict[str, str]:
     selected: dict[str, str] = {}
-    for path in paths:
+    for path in paths - PRIVATE_TESTS:
         if path in ROOT_FILES or path in DATA_FILES or path.startswith(DIRECTORIES):
             selected[path] = path
     for source, destination in OVERLAYS.items():
@@ -165,7 +178,10 @@ def export(source_root: Path, source_ref: str, output_dir: Path) -> list[str]:
         raise ExportError("invalid_source_root")
     assert_clean(source_root)
     ref = release_ref(source_root, source_ref)
-    selected = allowed_paths(tracked_paths(source_root, ref))
+    paths, nonregular = tracked_paths(source_root, ref)
+    selected = allowed_paths(paths)
+    if nonregular.intersection(selected):
+        raise ExportError("unsafe_source_entry")
     if output_dir.exists() and any(output_dir.iterdir()):
         raise ExportError("output_dir_not_empty")
     output_dir.parent.mkdir(parents=True, exist_ok=True)

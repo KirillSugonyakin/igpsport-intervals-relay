@@ -151,6 +151,27 @@ def test_records_linked_counter_without_activity_map(tmp_path):
     assert b"private-external-id" not in raw_db
 
 
+def test_records_workout_contract_failure_counters(tmp_path):
+    db_path = tmp_path / "relay.db"
+    stdout_json = tmp_path / "stdout.json"
+    stderr_log = tmp_path / "stderr.log"
+    stdout_json.write_text(
+        '{"ok":false,"source":"igpsport","unsupported":1,'
+        '"verification_failed":2,"failed":3}\n',
+        encoding="utf-8",
+    )
+    stderr_log.write_text("", encoding="utf-8")
+
+    result = run_recorder(db_path, stdout_json, stderr_log, status="failure", exit_code=1)
+
+    assert result.returncode == 0
+    with sqlite3.connect(db_path) as conn:
+        row = conn.execute(
+            "select unsupported,verification_failed,failed from sync_runs"
+        ).fetchone()
+    assert row == (1, 2, 3)
+
+
 def test_records_only_sanitized_rider_counters(tmp_path):
     db_path = tmp_path / "relay.db"
     stdout_json = tmp_path / "stdout.json"
@@ -483,6 +504,23 @@ def test_failed_upload_preserves_previous_confirmation():
         assert conn.execute(
             "select last_synced_at from workout_sync_state"
         ).fetchone() == ("2026-09-08T10:00:00Z",)
+
+
+def test_partial_failure_confirms_only_readback_verified_mappings():
+    module = load_recorder()
+    with sqlite3.connect(":memory:") as conn:
+        module.init_db(conn)
+        module.record_uploaded_map(
+            conn,
+            mode="upload-workouts",
+            status="failure",
+            payload={"ok": False, "failed": 1, "synced_map": {"2": 20}},
+            recorded_at="2026-10-14T10:00:00Z",
+        )
+        assert conn.execute(
+            "select intervals_event_id,igpsport_workout_id,last_status,last_synced_at "
+            "from workout_sync_state"
+        ).fetchall() == [("2", "20", "success", "2026-10-14T10:00:00Z")]
 
 
 def test_changed_backfill_clears_old_confirmation():

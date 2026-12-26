@@ -10,7 +10,7 @@ from relay_observations import utc_timestamp, write_json
 
 STATUSES = {"starting", "running", "success", "degraded", "failure"}
 STAGES = {"startup", "sync", "complete", "lifecycle", "upstream", "processing"}
-MODES = {"sync-activities", "upload-workouts", "sync-rider-settings"}
+MODES = {"sync-activities", "upload-workouts", "sync-rider-settings", "export-coros-activities"}
 
 
 def valid_modes(value):

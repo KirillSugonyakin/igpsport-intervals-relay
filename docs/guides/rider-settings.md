@@ -37,7 +37,7 @@ required instead of inventing values.
 After the container is running, preview an all-field transfer without writes:
 
 ```bash
-docker compose --env-file relay.env exec -T relay intervalssync \
+ENV_FILE=relay.env docker compose --env-file relay.env exec -T relay intervalssync \
   sync-rider-settings --env-file /tmp/intervalssync.env \
   --sport Ride --dry-run --json
 ```
@@ -45,7 +45,7 @@ docker compose --env-file relay.env exec -T relay intervalssync \
 To explicitly inspect selected values during a manual preview:
 
 ```bash
-docker compose --env-file relay.env exec -T relay intervalssync \
+ENV_FILE=relay.env docker compose --env-file relay.env exec -T relay intervalssync \
   sync-rider-settings --env-file /tmp/intervalssync.env \
   --sport Ride --fields hr_zones,power_zones \
   --dry-run --show-values --json
@@ -60,7 +60,7 @@ Automatic rider synchronization is disabled by default. Run one mutating cycle
 through the relay scheduler with:
 
 ```bash
-docker compose --env-file relay.env run --rm \
+ENV_FILE=relay.env docker compose --env-file relay.env run --rm \
   -e RELAY_MODE=sync-rider-settings -e RUN_ONCE=true relay
 ```
 

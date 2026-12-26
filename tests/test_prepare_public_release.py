@@ -107,3 +107,26 @@ def test_prepare_refuses_to_overwrite_a_dirty_public_clone(tmp_path):
     assert result.returncode != 0
     assert "dirty_public_repo" in result.stderr
     assert (public / "notes.txt").exists()
+
+
+def test_prepare_refuses_a_clone_with_ignored_files(tmp_path):
+    source = committed_source(tmp_path)
+    public = tmp_path / "public-repo"
+    public.mkdir()
+    assert git(public, "init", "-b", "main").returncode == 0
+    (public / ".git/info/exclude").write_text("local.env\n", encoding="utf-8")
+    (public / "local.env").write_text("keep me\n", encoding="utf-8")
+
+    result = linux_run(
+        [
+            "bash", bash_path(PREPARE), "--source-root", bash_path(source),
+            "--source-ref", SOURCE_REF, "--public-repo", bash_path(public),
+            "--branch", "main",
+        ],
+        timeout=20,
+        check=False,
+    )
+
+    assert result.returncode != 0
+    assert "dirty_public_repo" in result.stderr
+    assert (public / "local.env").read_text(encoding="utf-8") == "keep me\n"

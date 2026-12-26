@@ -1,0 +1,8 @@
+services:
+  relay:
+    secrets:
+      - coros_login
+
+secrets:
+  coros_login:
+    file: ${COROS_LOGIN_SECRET_PATH:?Set COROS_LOGIN_SECRET_PATH to the protected login file}

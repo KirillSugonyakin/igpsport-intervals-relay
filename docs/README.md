@@ -9,6 +9,7 @@ agents.
 - [Configuration](guides/configuration.md)
 - [Activity and workout synchronization](guides/synchronization.md)
 - [Rider-settings synchronization](guides/rider-settings.md)
+- [COROS activity export](guides/coros.md)
 - [Operations and troubleshooting](guides/operations.md)
 
 These guides describe current supported behavior. When they disagree with a
