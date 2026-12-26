@@ -32,6 +32,9 @@ context but are not current instructions.
 - Keep logs status-only. Do not print raw command output or upstream errors.
 - Preserve `[skip-igp]` as the only supported workout control marker.
 - Do not add automatic remote workout deletion.
+- Preserve the COROS account binding and import ledger. Reconcile an uncertain
+  upload against the import job and destination listing before retrying it.
+  Follow [COROS activity export](docs/guides/coros.md) for session and secret handling.
 
 ## Development checks
 

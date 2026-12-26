@@ -232,6 +232,19 @@ run_selected_cycle() {
       helper_status=$?
       if [[ "$helper_status" -eq 124 ]]; then status=124; else log "code=calendar_fetch_failed"; degraded=1; fi
     fi
+  elif [[ "$mode" == export-coros-activities ]]; then
+    log "$mode cycle $cycle started"
+    newest="$(date -u +%F)" || return 1
+    oldest="$(date -u -d "$newest - 6 days" +%F)" || return 1
+    if [[ "$oldest" < "$COROS_EXPORT_START_DATE" ]]; then oldest="$COROS_EXPORT_START_DATE"; fi
+    if run_operation_helper "$deadline" "$SCRIPT_DIR/relay_state.py" "$SQLITE_DB_PATH"; then
+      cmd=(intervalssync export-coros-activities --env-file "$UPSTREAM_ENV_FILE" --json
+        --db-path "$SQLITE_DB_PATH" --session-file "$COROS_SESSION_FILE"
+        --oldest "$oldest" --newest "$newest" --limit "$COROS_EXPORT_LIMIT")
+    else
+      status=$?
+      log "code=coros_database_unavailable"
+    fi
   elif [[ "$mode" == sync-rider-settings ]]; then
     log "$mode cycle $cycle started"
     cmd=(intervalssync sync-rider-settings --env-file "$UPSTREAM_ENV_FILE" --json --sport "$RIDER_SETTINGS_SYNC_SPORT")
@@ -245,7 +258,7 @@ run_selected_cycle() {
     if [[ -n "$ACTIVITY_TYPE" ]]; then cmd+=(--activity-type "$ACTIVITY_TYPE"); fi
   fi
 
-  if [[ "$status" -ne 124 ]]; then
+  if [[ "$status" -eq 0 ]]; then
     if capture_operation_until "$deadline" "$TEMP_DIR/stdout" "$TEMP_DIR/stderr" "${cmd[@]}"; then
       status=0
     else
@@ -279,6 +292,13 @@ run_selected_cycle() {
     log "code=operation_timeout mode=$mode"
   fi
   report_command "$status" "$mode" || degraded=1
+  if [[ "$mode" == export-coros-activities && -n "$COROS_METRICS_FILE" ]]; then
+    local cycle_ok=0
+    if [[ "$status" -eq 0 && "$degraded" -eq 0 ]]; then cycle_ok=1; fi
+    run_helper_script "$SCRIPT_DIR/coros_netdata.py" write --path "$COROS_METRICS_FILE" \
+      --stdout-json "$TEMP_DIR/stdout" --ok "$cycle_ok" --interval "$COROS_EXPORT_INTERVAL_SECONDS" \
+      || log "code=coros_metrics_write_failed"
+  fi
   local duration=$(( $(date +%s) - started ))
   if [[ "$status" -ne 0 ]]; then
     OPERATION_HEALTH_STATUS=failure
@@ -295,7 +315,7 @@ run_selected_cycle() {
 }
 
 configure_modes() {
-  local mode seen="" interval using_list=0
+  local mode name seen="" interval using_list=0
   if [[ "${RELAY_MODES+x}" == x ]]; then
     using_list=1
     if [[ -n "${RELAY_MODE:-}" ]]; then
@@ -313,7 +333,7 @@ configure_modes() {
 
   for mode in "${MODES[@]}"; do
     case "$mode" in
-      sync-activities|upload-workouts|sync-rider-settings) ;;
+      sync-activities|upload-workouts|sync-rider-settings|export-coros-activities) ;;
       *)
         if [[ "$using_list" -eq 1 ]]; then
           error "Unknown RELAY_MODES entry: $mode"
@@ -331,6 +351,19 @@ configure_modes() {
     if [[ "$mode" == sync-rider-settings ]]; then
       interval="$RIDER_SETTINGS_SYNC_INTERVAL_SECONDS"
       MODE_TIMEOUTS["$mode"]="$RIDER_SETTINGS_SYNC_TIMEOUT_SECONDS"
+    elif [[ "$mode" == export-coros-activities ]]; then
+      if [[ ! "$COROS_EXPORT_START_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] ||
+         [[ "$(date -u -d "$COROS_EXPORT_START_DATE" +%F 2>/dev/null)" != "$COROS_EXPORT_START_DATE" ]] ||
+         [[ "$COROS_EXPORT_START_DATE" > "$(date -u +%F)" ]]; then
+        error "COROS_EXPORT_START_DATE must be a valid YYYY-MM-DD date through today (UTC)"
+        return 1
+      fi
+      for name in COROS_EXPORT_INTERVAL_SECONDS COROS_EXPORT_TIMEOUT_SECONDS COROS_EXPORT_LIMIT; do
+        validate_uint "$name" "${!name}" || return 1
+        if [[ "${!name}" -lt 1 ]]; then error "$name must be at least 1"; return 1; fi
+      done
+      interval="$COROS_EXPORT_INTERVAL_SECONDS"
+      MODE_TIMEOUTS["$mode"]="$COROS_EXPORT_TIMEOUT_SECONDS"
     elif [[ "${RELAY_MODES+x}" == x ]]; then
       case "$mode" in
         sync-activities)
@@ -402,6 +435,12 @@ main() {
   WORKOUT_DAYS_AHEAD="${WORKOUT_DAYS_AHEAD:-7}"
   STATE_DIR="${STATE_DIR:-/data/state}"
   SQLITE_DB_PATH="${SQLITE_DB_PATH:-$STATE_DIR/relay.db}"
+  COROS_EXPORT_START_DATE="${COROS_EXPORT_START_DATE:-}"
+  COROS_EXPORT_INTERVAL_SECONDS="${COROS_EXPORT_INTERVAL_SECONDS:-1800}"
+  COROS_EXPORT_TIMEOUT_SECONDS="${COROS_EXPORT_TIMEOUT_SECONDS:-180}"
+  COROS_EXPORT_LIMIT="${COROS_EXPORT_LIMIT:-1}"
+  COROS_SESSION_FILE="${COROS_SESSION_FILE:-$STATE_DIR/coros-session.json}"
+  COROS_METRICS_FILE="${COROS_METRICS_FILE:-}"
   ACTIVITY_TYPE="${ACTIVITY_TYPE:-}"
   WORKOUT_DELETE_GRACE_CYCLES="${WORKOUT_DELETE_GRACE_CYCLES:-2}"
   RIDER_SETTINGS_SYNC_ENABLED="${RIDER_SETTINGS_SYNC_ENABLED:-false}"

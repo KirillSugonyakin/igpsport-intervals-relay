@@ -1,7 +1,7 @@
 FROM python:3.13-slim
 
 ARG INTERVALSSYNC_REPOSITORY=https://github.com/KirillSugonyakin/intervalssync.git
-ARG INTERVALSSYNC_REF=e8ce2e906c2976499c07b65f61801a914f033206
+ARG INTERVALSSYNC_REF=6c2b84e1cb5c705121f0063ccebb80e00122b8e3
 
 ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
@@ -12,12 +12,13 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 RUN python -m pip install --upgrade pip \
-    && python -m pip install "git+${INTERVALSSYNC_REPOSITORY}@${INTERVALSSYNC_REF}"
+    && python -m pip install "intervalssync[coros-password] @ git+${INTERVALSSYNC_REPOSITORY}@${INTERVALSSYNC_REF}"
 
 WORKDIR /app
 COPY scripts/relay_observations.py /app/scripts/relay_observations.py
 COPY scripts/relay_health.py /app/scripts/relay_health.py
 COPY scripts/relay_output.py /app/scripts/relay_output.py
+COPY scripts/coros_netdata.py /app/scripts/coros_netdata.py
 COPY scripts/relay_state.py /app/scripts/relay_state.py
 COPY scripts/sync-loop.sh /app/scripts/sync-loop.sh
 COPY scripts/record-sync-state.py /app/scripts/record-sync-state.py

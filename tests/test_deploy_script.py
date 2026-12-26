@@ -25,10 +25,10 @@ def test_dockerfile_pins_reviewed_intervalssync_fork_commit():
     ) in DOCKERFILE_TEXT
     assert (
         "ARG INTERVALSSYNC_REF="
-        "e8ce2e906c2976499c07b65f61801a914f033206"
+        "6c2b84e1cb5c705121f0063ccebb80e00122b8e3"
     ) in DOCKERFILE_TEXT
     assert (
-        '"git+${INTERVALSSYNC_REPOSITORY}@${INTERVALSSYNC_REF}"'
+        '"intervalssync[coros-password] @ git+${INTERVALSSYNC_REPOSITORY}@${INTERVALSSYNC_REF}"'
         in DOCKERFILE_TEXT
     )
 

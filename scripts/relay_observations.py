@@ -187,7 +187,7 @@ def read_observation(path: Path, **kwargs) -> dict:
     return validate_observation(payload, **kwargs)
 
 
-def write_json(path: Path, payload: dict) -> None:
+def write_json(path: Path, payload: dict, *, mode: int | None = None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(dir=path.parent)
     try:
@@ -196,6 +196,8 @@ def write_json(path: Path, payload: dict) -> None:
                 payload, stream, ensure_ascii=True, sort_keys=True, allow_nan=False
             )
             stream.write("\n")
+        if mode is not None:
+            os.chmod(name, mode)
         os.replace(name, path)
     finally:
         if os.path.exists(name):

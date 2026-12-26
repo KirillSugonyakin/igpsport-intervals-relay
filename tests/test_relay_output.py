@@ -33,6 +33,8 @@ def test_activity_and_workout_counters_are_logged_in_stable_order(tmp_path):
                 "conflicted": 0,
                 "description_truncated": 1,
                 "no_steps": 0,
+                "unsupported": 2,
+                "verification_failed": 1,
                 "downloaded": 1,
                 "activity_map": {"private-activity-id": "private-external-id"},
             }
@@ -58,7 +60,7 @@ def test_activity_and_workout_counters_are_logged_in_stable_order(tmp_path):
     assert result.stdout == (
         "result ok=True source=igpsport listed=10 uploaded=0 updated=2 recreated=1 "
         "linked=1 skipped=9 failed=0 conflicted=0 description_truncated=1 "
-        "no_steps=0 downloaded=1\n"
+        "no_steps=0 unsupported=2 verification_failed=1 downloaded=1\n"
     )
     assert "private-activity-id" not in result.stdout
 
@@ -112,3 +114,15 @@ def test_rider_counters_are_allowlisted_but_values_and_statuses_are_not():
 def test_invalid_fields_rejected(payload):
     with pytest.raises(ValueError, match="invalid_summary"):
         safe_summary(payload)
+
+
+@pytest.mark.parametrize("code", ["coros_reauthorization_required", "coros_import_failed"])
+def test_coros_status_codes_are_allowlisted(code):
+    assert safe_summary({
+        "ok": False, "source": "coros", "code": code,
+        "error": "private", "pending": 1,
+    }) == {
+        "ok": False, "source": "coros", "code": code,
+        "pending": 1,
+    }
+    assert "code" not in safe_summary({"ok": False, "source": "coros", "code": "private"})

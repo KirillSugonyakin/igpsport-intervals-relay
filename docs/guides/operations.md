@@ -9,10 +9,10 @@ The commands below assume your private environment file is named `relay.env`.
 ## Start, inspect, and stop
 
 ```bash
-docker compose --env-file relay.env up -d --build
-docker compose --env-file relay.env ps
-docker compose --env-file relay.env logs -f relay
-docker compose --env-file relay.env down
+ENV_FILE=relay.env docker compose --env-file relay.env up -d --build
+ENV_FILE=relay.env docker compose --env-file relay.env ps
+ENV_FILE=relay.env docker compose --env-file relay.env logs -f relay
+ENV_FILE=relay.env docker compose --env-file relay.env down
 ```
 
 Each cycle logs its mode, timing, validated counters, fixed failure code when
@@ -28,19 +28,19 @@ Validate credentials and required upstream configuration without starting the
 scheduler:
 
 ```bash
-docker compose --env-file relay.env run --rm -e CHECK_ONLY=true relay
+ENV_FILE=relay.env docker compose --env-file relay.env run --rm -e CHECK_ONLY=true relay
 ```
 
 Run every configured mode once in a disposable container:
 
 ```bash
-docker compose --env-file relay.env run --rm -e RUN_ONCE=true relay
+ENV_FILE=relay.env docker compose --env-file relay.env run --rm -e RUN_ONCE=true relay
 ```
 
 Run only planned-workout export once:
 
 ```bash
-docker compose --env-file relay.env run --rm \
+ENV_FILE=relay.env docker compose --env-file relay.env run --rm \
   -e RELAY_MODE=upload-workouts -e RUN_ONCE=true relay
 ```
 
@@ -59,7 +59,7 @@ activity run cannot conceal a failed workout or rider-settings run.
 Inspect the same check manually:
 
 ```bash
-docker compose --env-file relay.env exec -T relay \
+ENV_FILE=relay.env docker compose --env-file relay.env exec -T relay \
   python3 /app/scripts/relay_health.py check \
   --path /tmp/relay-health.json
 ```
@@ -85,9 +85,9 @@ container uses the new image:
 
 ```bash
 git pull --ff-only
-docker compose --env-file relay.env up -d --build \
+ENV_FILE=relay.env docker compose --env-file relay.env up -d --build \
   --remove-orphans --force-recreate
-docker compose --env-file relay.env ps
+ENV_FILE=relay.env docker compose --env-file relay.env ps
 ```
 
 Do not treat a successful image build as a completed upgrade. Wait for the
@@ -108,8 +108,8 @@ ENV_FILE=relay.env ./deploy.sh
 Show recent status without exposing the environment file:
 
 ```bash
-docker compose --env-file relay.env ps
-docker compose --env-file relay.env logs --tail 100 relay
+ENV_FILE=relay.env docker compose --env-file relay.env ps
+ENV_FILE=relay.env docker compose --env-file relay.env logs --tail 100 relay
 ```
 
 Common checks:

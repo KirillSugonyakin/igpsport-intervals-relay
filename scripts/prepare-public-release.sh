@@ -38,7 +38,8 @@ SOURCE_ROOT="$(cd -- "$SOURCE_ROOT" && pwd -P)" || fail invalid_source_root
 PUBLIC_REPO="$(cd -- "$PUBLIC_REPO" && pwd -P)" || fail invalid_public_repo
 git -C "$PUBLIC_REPO" rev-parse --is-inside-work-tree >/dev/null 2>&1 || fail invalid_public_repo
 git check-ref-format --branch "$BRANCH" >/dev/null 2>&1 || fail invalid_branch
-[[ -z "$(git -C "$PUBLIC_REPO" status --porcelain --untracked-files=all)" ]] || fail dirty_public_repo
+checkout_status="$(git -C "$PUBLIC_REPO" status --porcelain --untracked-files=all --ignored)" || fail public_status_failed
+[[ -z "$checkout_status" ]] || fail dirty_public_repo
 git -C "$PUBLIC_REPO" show-ref --verify --quiet "refs/heads/$BRANCH" && fail branch_exists
 
 STAGE="$(mktemp -d)"
@@ -55,6 +56,6 @@ else
   [[ "$BRANCH" == main ]] || fail bootstrap_requires_main
   git -C "$PUBLIC_REPO" checkout --orphan main >/dev/null 2>&1 || fail branch_create_failed
 fi
-find "$PUBLIC_REPO" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {} +
+git -C "$PUBLIC_REPO" rm -r --ignore-unmatch -- . >/dev/null || fail public_tree_removal_failed
 cp -a "$STAGE/tree/." "$PUBLIC_REPO/"
 printf 'prepared branch=%s files=%s\n' "$BRANCH" "$(find "$STAGE/tree" -type f | wc -l | tr -d '[:space:]')"

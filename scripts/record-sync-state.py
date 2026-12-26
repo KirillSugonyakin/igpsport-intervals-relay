@@ -84,13 +84,16 @@ def record_run(
           conflicted,
           description_truncated,
           no_steps,
+          unsupported,
+          verification_failed,
           downloaded,
           selected,
           verified,
           unchanged,
           source_missing,
+          pending,
           recorded_at
-        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             mode,
@@ -108,11 +111,14 @@ def record_run(
             int_field(payload, "conflicted"),
             int_field(payload, "description_truncated"),
             int_field(payload, "no_steps"),
+            int_field(payload, "unsupported"),
+            int_field(payload, "verification_failed"),
             int_field(payload, "downloaded"),
             int_field(payload, "selected"),
             int_field(payload, "verified"),
             int_field(payload, "unchanged"),
             int_field(payload, "source_missing"),
+            int_field(payload, "pending"),
             recorded_at,
         ),
     )
@@ -194,7 +200,8 @@ def save_mapping(
 
 
 def record_uploaded_map(conn, *, mode, status, payload, recorded_at, scan_id=None):
-    uploaded_map = payload.get("synced_map")
+    verified_map = payload.get("synced_map")
+    uploaded_map = verified_map
     if not isinstance(uploaded_map, dict):
         uploaded_map = payload.get("uploaded_map")
     if mode != "upload-workouts" or not isinstance(uploaded_map, dict):
@@ -203,7 +210,9 @@ def record_uploaded_map(conn, *, mode, status, payload, recorded_at, scan_id=Non
 
     try:
         summary = safe_summary(payload)
-        confirmed = status == "success" and summary["ok"] is True
+        confirmed = isinstance(verified_map, dict) or (
+            status == "success" and summary["ok"] is True
+        )
     except ValueError:
         confirmed = False
     for event_id, workout_id in uploaded_map.items():
@@ -212,7 +221,7 @@ def record_uploaded_map(conn, *, mode, status, payload, recorded_at, scan_id=Non
             event_id=event_id,
             workout_id=workout_id,
             recorded_at=recorded_at,
-            status=status if confirmed else "failure",
+            status="success" if confirmed else "failure",
             confirmed=confirmed,
             scan_id=scan_id,
         )

@@ -1,0 +1,6 @@
+services:
+  relay:
+    environment:
+      COROS_METRICS_FILE: /data/metrics/coros.json
+    volumes:
+      - /var/lib/relay-to-intervals/metrics:/data/metrics

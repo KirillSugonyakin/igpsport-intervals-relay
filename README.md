@@ -9,6 +9,7 @@ cloud account or a continuously running desktop application.
 iGPSPORT activities  -> Intervals.icu
 iGPSPORT workouts    <- Intervals.icu
 iGPSPORT rider data  <- Intervals.icu
+COROS activities     <- Intervals.icu
 ```
 
 The relay can:
@@ -18,7 +19,8 @@ The relay can:
 - publish upcoming structured Intervals.icu workouts as iGPSPORT custom
   workouts, then update or recreate them when appropriate;
 - optionally copy supported cycling profile values from Intervals.icu to
-  iGPSPORT and verify the result; and
+  iGPSPORT and verify the result;
+- optionally deliver eligible completed Intervals.icu activities to COROS; and
 - run all enabled jobs on independent schedules while exposing container
   health and privacy-conscious status logs.
 
@@ -80,12 +82,12 @@ INTERVALSSYNC_INTERVALS_API_KEY=your_intervals_api_key
 Then start the service:
 
 ```bash
-docker compose --env-file relay.env up -d --build
-docker compose --env-file relay.env logs -f relay
+ENV_FILE=relay.env docker compose --env-file relay.env up -d --build
+ENV_FILE=relay.env docker compose --env-file relay.env logs -f relay
 ```
 
 The example configuration enables activity import and planned-workout export.
-Rider-settings sync is disabled until explicitly enabled. See
+Rider-settings sync and [COROS activity export](docs/guides/coros.md) are opt-in. See
 [Configuration](docs/guides/configuration.md) before changing the defaults.
 
 ## What happens to your data
@@ -113,6 +115,8 @@ retained for debugging. The service limits Docker log rotation to approximately
   prevention, workout updates, the `[skip-igp]` marker, and deletion behavior.
 - [Rider-settings synchronization](docs/guides/rider-settings.md) — supported cycling
   fields, safe previews, transfer rules, and verification.
+- [COROS activity export](docs/guides/coros.md) — session setup, scheduling,
+  import reconciliation, and optional monitoring.
 - [Operations and troubleshooting](docs/guides/operations.md) — running one cycle,
   health checks, logs, upgrades, backups, and development checks.
 - [API reference](docs/reference/igpsport-intervals-api-reference.md) — official
