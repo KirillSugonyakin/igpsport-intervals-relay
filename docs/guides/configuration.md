@@ -9,6 +9,10 @@ cp .env.example relay.env
 chmod 600 relay.env
 ```
 
+Use `ENV_FILE=relay.env` to select the service's environment file (default
+`prod.env`) and `docker compose --env-file relay.env` for Compose interpolation,
+including `COMPOSE_FILE` and the host secret path. Use both in the same command.
+
 ## Required account settings
 
 | Variable | Purpose |
@@ -96,8 +100,19 @@ are expanded automatically. Details are in [Rider settings](rider-settings.md).
 
 ## COROS export
 
-Optional export and reauthorization settings are covered in the
-[COROS activity export guide](coros.md).
+Follow the [COROS activity export guide](coros.md) before scheduling this job.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `COROS_EXPORT_START_DATE` | unset | Required for scheduling. Use `YYYY-MM-DD` no later than today in UTC. |
+| `COROS_EXPORT_INTERVAL_SECONDS` | `1800` | Delay between exports. |
+| `COROS_EXPORT_TIMEOUT_SECONDS` | `180` | Deadline for one export. |
+| `COROS_EXPORT_LIMIT` | `1` | Maximum registrations per cycle. |
+| `COROS_SESSION_FILE` | `$STATE_DIR/coros-session.json` | Private session inside the container. |
+| `COROS_AUTO_REFRESH` | `false` | Enable renewal using enrolled refresh cookies. |
+| `COROS_AUTO_REAUTH` | `false` | Enable password reauthorization after rejection. Takes precedence over cookie refresh. |
+| `COROS_LOGIN_SECRET_PATH` | unset | Host file required by the auth overlay, mounted at `/run/secrets/coros_login`. |
+| `COROS_METRICS_FILE` | unset | Aggregate status snapshot. The Netdata overlay sets `/data/metrics/coros.json`. |
 
 ## State and health
 
@@ -106,10 +121,17 @@ Optional export and reauthorization settings are covered in the
 | `STATE_DIR` | `/data/state` | Persistent state directory inside the container. |
 | `SQLITE_DB_PATH` | `/data/state/relay.db` | Sanitized operational database. |
 
-All interval, retry, window, grace, and timeout values must be positive
-integers. A timed-out operation is terminated and recorded with status code
+Use positive whole numbers. The scheduler accepts zero for activity and workout
+intervals (immediately due again) and clamps the workout observation window
+to at least one date. Timeouts, rider intervals, deletion grace and the enabled
+COROS interval and registration limit must be at least one. A timeout ends the operation with
 `operation_timeout`; the scheduler remains alive and retries that mode later.
 
 The upstream configuration stored below `/data/state` is authoritative for
-activity and workout identities. The SQLite database is an operational mirror
-used for health, summaries, and lifecycle diagnostics. Back up both together.
+iGPSPORT activity and workout identities. SQLite stores summaries, lifecycle
+diagnostics and the COROS delivery ledger. Back up both together.
+
+See [operations](operations.md) for `CHECK_ONLY` and `RUN_ONCE` (both default
+to `false`). The deployment script waits up to 600 seconds for verification
+and polls every 5 seconds by default. Override these with
+`DEPLOY_VERIFY_TIMEOUT_SECONDS` and `DEPLOY_VERIFY_POLL_SECONDS` on the host.

@@ -56,12 +56,13 @@ logs and SQLite state retain counters and status codes, not rider values.
 
 ## Run manually
 
-Automatic rider synchronization is disabled by default. Run one mutating cycle
-through the relay scheduler with:
+Automatic rider synchronization is disabled by default. Stop the scheduled
+relay before this manual write and restart it afterwards.
 
 ```bash
 ENV_FILE=relay.env docker compose --env-file relay.env run --rm \
-  -e RELAY_MODE=sync-rider-settings -e RUN_ONCE=true relay
+  -e RELAY_MODE= -e RELAY_MODES=sync-rider-settings \
+  -e RIDER_SETTINGS_SYNC_ENABLED=false -e RUN_ONCE=true relay
 ```
 
 On success, each changed endpoint group has been read back and verified. A

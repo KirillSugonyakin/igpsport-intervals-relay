@@ -69,6 +69,13 @@ For rider settings:
 - an unchanged second run sends no mutation; and
 - scheduled logs contain counters only.
 
+For COROS export:
+
+- exercise pending imports, uncertain matches and type edits with synthetic data
+- verify the targeted dry run leaves the ledger and session unchanged
+- preserve account binding and delivery history during session rotation
+- check that login secrets stay read-only and metrics contain only status and counts
+
 ## Public-release checks
 
 - Select a committed public release tag explicitly.

@@ -3,9 +3,12 @@
 > **Technical reference.** Official contracts, observed behavior, community findings, and inference are labeled separately. Re-check changing APIs before implementation.
 
 This is the repository's research snapshot for agents working on the relay. It was
-last verified on **2026-09-10**. It describes what is implemented here, what the
+last verified as a whole on **2026-09-10**. The Intervals.icu operation inventory was refreshed on **2026-12-26**. It describes what is implemented here, what the
 vendors document, and what public reverse-engineering projects have discovered.
 It is not a promise that an undocumented endpoint will remain available.
+
+The dependency pin in `Dockerfile` identifies the shipped build. Links to
+older commits record the evidence available when each section was written.
 
 The short version:
 
@@ -309,7 +312,7 @@ The mobile base is `{prod-region}/service/mobile/api`.
 | `GET /WorkOut/CustomWorkout` | List custom workouts | international form uses `PageIndex`, `PageSize` | Implemented |
 | `POST /WorkOut/EditCustomWorkOut` | Create or update | body is a `data` wrapper; an existing ID selects update | Implemented |
 | `GET /WorkOut/GetWorkOutList` | China-region list variant | commonly `pageNo`, `pageSize` | Community-confirmed[^5] |
-| `GET /WorkOut/GetWorkOutDetail?id={id}` | Read one workout | verify response envelope per region | Community-confirmed[^5] |
+| `GET /WorkOut/GetWorkOutDetail?id={id}` | Read one workout | used after each accepted relay write; compare only the executable structure | Implemented[^28] |
 | `POST /WorkOut/CustomWorkOutDel?id={id}` | Delete candidate A | casing/query placement from one recent client | Inferred/conflicting |
 | `POST /WorkOut/CustomWorkoutDel` | Delete candidate B | another client places ID in body; casing differs | Inferred/conflicting[^6] |
 
@@ -331,6 +334,61 @@ clients consistently expose concepts equivalent to:
 Names and enum spellings are private-contract details. Generate them through the
 pinned exporter and compare a sanitized shape to a workout created in the official
 app before extending the mapping.
+
+#### Workout-step contract snapshot — 2026-10-14
+
+The iGPSPORT app has a separate **Secondary target type** selector. An observed
+iOS screen showed Speed, CAD, and HR Zones while Power Zones was primary.[^27]
+Read-only cloud inspection of a disposable native workout subsequently confirmed
+that the mobile detail model stores this as `secondaryIntensityTarget`, not the
+older exporter-specific `cadenceTarget` field.[^28] No raw account payload is
+retained in this repository.
+
+| iGPSPORT field | Verified native shapes | Relay status |
+|---|---|---|
+| `length` | `Second` with a positive whole second; `Meter` with a positive whole metre; omitted when `openDuration="true"` | Time, manual end, and whole-metre leaf distance supported |
+| `intensityTarget` | `Power`, `PowerCustom`, `PercentOfFtp`, `HeartRate`, `HeartRateCustom`, `Speed` | Power/FTP and HR supported; Speed is catalogued but deferred |
+| `secondaryIntensityTarget` | `Cadence`, `HeartRate`, `HeartRateCustom`, `Power`; app also exposes Speed | Cadence supported; other secondary semantics deferred |
+| `intensityClass` | `WarmUp`, `Active`, `CoolDown`, `Rest` | Supported from explicit Intervals metadata only |
+| hierarchy | `Step` and nested `Repetition` | Supported; repetition aggregate duration/distance is never exported as a leaf stop condition |
+| descriptive fields | `name`, short `note`, generated `uuid` | Name supported; descriptions remain subject to the existing 500-character workout limit |
+
+The exact observed target contracts are:
+
+```text
+PowerCustom:    {unit, value: 0, minValue, maxValue}
+PercentOfFtp:   {unit, value: 0, minValue, maxValue}
+HeartRate:      {unit, value: zoneNumber}
+HeartRateCustom:{unit, value: 0, minValue, maxValue}
+Cadence:        {unit: "Cadence", value: 0, minValue, maxValue}
+```
+
+`Speed` was observed as a native primary target with numeric bounds; community
+models represent those bounds as millimetres per second. That unit conversion is
+not enabled in the relay until a resolved Intervals speed/pace source fixture and
+device read-back are both available. Treat native cloud storage, relay support,
+and on-device execution as separate evidence levels.
+
+The exporter converts timed power ramps to at most 12 fixed-power time
+segments, preserving their duration and direction with midpoint targets.
+A synthetic export with cadence and a repeat block passed cloud read-back.
+Native ramp import and on-device execution remain unverified.
+
+The exporter fails closed on unsupported ramp forms (including distance-based
+and open-ended ramps), freeride/max-effort steps, pace-selected workouts, calorie stops,
+fractional/non-positive stops, ambiguous AUTO power-plus-HR targets, cadence
+without a supported primary target, and unverified secondary HR/power/speed.
+It blocks the whole workout, preserves an existing remote mapping, and continues
+with other workouts. This is preferable to silently changing the rider's
+instruction.
+
+After a create or update iGPSPORT accepts, the exporter checkpoints the returned
+ID with a pending verification status, then calls `GetWorkOutDetail`. It compares
+title plus the executable tree (stop condition, primary and secondary target,
+classification, and repetition nesting) while ignoring generated IDs. Only a
+matching read-back gets the export fingerprint and enters `synced_map`; a failed
+read-back keeps the pending ID so the next cycle updates that same remote workout
+rather than creating a duplicate.
 
 ### Implemented zones/profile operations
 
@@ -506,6 +564,7 @@ GET    /api/v1/activity/{id}
 PUT    /api/v1/activity/{id}
 DELETE /api/v1/activity/{id}
 GET    /api/v1/activity/{id}/file
+POST   /api/v1/activity/{id}/file
 GET    /api/v1/activity/{id}/fit-file
 GET    /api/v1/activity/{id}/gpx-file
 GET    /api/v1/activity/{id}/map
@@ -567,7 +626,27 @@ unique. Do not use mutable name/date as the primary identity.
 Intervals' structured workout model contains nested step/repetition nodes with
 duration, repetitions, warmup/cooldown flags, intensity, ramp/freeride/max-effort,
 and power/HR/pace/cadence targets. Resolved reads add calculated target fields
-such as `_power`, `_hr`, and `_pace`.[^16]
+such as `_power`, `_hr`, and `_pace`.[^16] In current cycling examples,
+`workout_doc.target` selects `POWER` or `HR`; the selected leaf target is carried
+in `power` or `hr`, while `cadence` is a sibling secondary instruction. Resolved
+watts/BPM fields are values, not a request to invent an additional target.
+
+The relay selects the explicit `workout_doc.target` when present. For legacy
+`AUTO`, it accepts one unambiguous family only. It prefers `_power`/`_hr` only
+for their selected source family, validates unresolved units, and never treats a
+zone number or a percentage as an absolute value. The current source-to-native
+mapping is:
+
+| Intervals leaf | iGPSPORT output | Status |
+|---|---|---|
+| `distance: 800`, optional estimated `duration: 96` | `length: {unit: Meter, value: 800}` | Supported; distance takes precedence |
+| `duration` | `length: {unit: Second}` | Supported |
+| `until_lap_press` | `openDuration: "true"`, no length | Supported |
+| selected power + resolved watts | primary `PowerCustom` | Supported |
+| selected `%ftp` without resolved watts | primary `PercentOfFtp` | Supported |
+| selected HR + resolved BPM or `hr_zone` | primary `HeartRateCustom` or `HeartRate` | Supported |
+| sibling `cadence` in rpm | secondary `Cadence` | Supported |
+| HR/custom-HR/power/speed as a secondary instruction | no inferred mapping | Deferred until source semantics are explicit |
 
 There is an important 2026 compatibility caveat: `workout_doc`-only events can be
 valid through the API while some web-generated FIT/device-export pipelines omit
@@ -622,19 +701,19 @@ before assuming create/delete behavior.
 
 ### Complete live OpenAPI operation inventory
 
-This is the full method/path inventory from the 117-path OpenAPI snapshot
-accessed on 2026-09-09. It is included for repository searchability; parameters,
+This is the full method/path inventory from the 121-path, 154-operation OpenAPI snapshot
+accessed on 2026-12-26. It is included for repository searchability; parameters,
 request bodies, response models, and newly added paths still come from the live
 spec.[^1]
 
 <details>
-<summary>Show all 117 Intervals.icu paths</summary>
+<summary>Show all 121 Intervals.icu paths</summary>
 
 ```text
 GET,PUT,DELETE  /api/v1/activity/{id}
 GET             /api/v1/activity/{id}/best-efforts
 PUT             /api/v1/activity/{id}/delete-intervals
-GET             /api/v1/activity/{id}/file
+GET,POST        /api/v1/activity/{id}/file
 GET             /api/v1/activity/{id}/fit-file
 GET             /api/v1/activity/{id}/gap-histogram
 GET             /api/v1/activity/{id}/gpx-file
@@ -654,6 +733,7 @@ GET             /api/v1/activity/{id}/power-histogram
 GET             /api/v1/activity/{id}/power-spike-model
 GET             /api/v1/activity/{id}/power-vs-hr{ext}
 GET             /api/v1/activity/{id}/segments
+GET             /api/v1/activity/{id}/sft-analysis
 PUT             /api/v1/activity/{id}/split-interval
 PUT             /api/v1/activity/{id}/streams
 PUT             /api/v1/activity/{id}/streams.csv
@@ -665,7 +745,6 @@ PUT             /api/v1/athlete-plans
 GET             /api/v1/athlete/{athleteId}/activities/{ids}
 GET,PUT,POST    /api/v1/athlete/{athleteId}/sport-settings
 GET,PUT,DELETE  /api/v1/athlete/{athleteId}/sport-settings/{id}
-PUT             /api/v1/athlete/{athleteId}/sport-settings/{id}/apply
 GET             /api/v1/athlete/{athleteId}/sport-settings/{id}/matching-activities
 GET             /api/v1/athlete/{athleteId}/sport-settings/{id}/pace_distances
 GET,PUT         /api/v1/athlete/{id}
@@ -706,8 +785,9 @@ GET             /api/v1/athlete/{id}/fitness-model-events
 GET,POST        /api/v1/athlete/{id}/folders
 PUT,DELETE      /api/v1/athlete/{id}/folders/{folderId}
 POST            /api/v1/athlete/{id}/folders/{folderId}/import-workout
+POST            /api/v1/athlete/{id}/folders/{folderId}/share-with-me
 GET,PUT         /api/v1/athlete/{id}/folders/{folderId}/shared-with
-PUT             /api/v1/athlete/{id}/folders/{folderId}/workouts
+GET,PUT         /api/v1/athlete/{id}/folders/{folderId}/workouts
 POST            /api/v1/athlete/{id}/gear
 PUT,DELETE      /api/v1/athlete/{id}/gear/{gearId}
 GET             /api/v1/athlete/{id}/gear/{gearId}/calc
@@ -726,6 +806,7 @@ GET             /api/v1/athlete/{id}/routes
 GET,PUT         /api/v1/athlete/{id}/routes/{route_id}
 GET             /api/v1/athlete/{id}/routes/{route_id}/similarity/{other_id}
 GET             /api/v1/athlete/{id}/settings/{deviceClass}
+GET             /api/v1/athlete/{id}/totals
 GET,PUT         /api/v1/athlete/{id}/training-plan
 GET,PUT         /api/v1/athlete/{id}/weather-config
 GET             /api/v1/athlete/{id}/weather-forecast
@@ -741,11 +822,13 @@ GET,PUT,DELETE  /api/v1/athlete/{id}/workouts/{workoutId}
 GET             /api/v1/athletes
 POST            /api/v1/chats/send-message
 GET             /api/v1/chats/{id}
+PUT             /api/v1/chats/{id}/block
 GET             /api/v1/chats/{id}/messages
 PUT,DELETE      /api/v1/chats/{id}/messages/{msgId}
 PUT             /api/v1/chats/{id}/messages/{msgId}/seen
 DELETE          /api/v1/disconnect-app
 POST            /api/v1/download-workout{ext}
+GET             /api/v1/folder-search
 GET             /api/v1/pace_distances
 GET             /api/v1/shared-event/{id}
 ```
@@ -856,7 +939,7 @@ spike—not to guess URLs or replay credentials from third-party code.
 
 [^1]: Intervals.icu, [live OpenAPI document](https://intervals.icu/api/v1/docs) and [Open API overview](https://www.intervals.icu/features/open-api/), accessed 2026-09-09.
 [^2]: iGPSPORT, [Open Platform application page](https://www.igpsport.com/support/app/openapi), accessed 2026-09-09.
-[^3]: KirillSugonyakin, [`intervalssync` reviewed relay fork at `7f2e6cc`](https://github.com/KirillSugonyakin/intervalssync/tree/7f2e6cc60aa95b6a12e97336f6588af6af0ee0b9), and jorge-huxley, [upstream at `b3695dd`](https://github.com/jorge-huxley/intervalssync/tree/b3695dd0ad6a0ffbc3fdbea31a3876757a18221d), inspected 2026-09-09.
+[^3]: KirillSugonyakin, [`intervalssync` reviewed relay fork at `90a8066`](https://github.com/KirillSugonyakin/intervalssync/tree/90a8066f45de3e1cf6e29dc17b58ec6c589f533c), and jorge-huxley, [upstream at `b3695dd`](https://github.com/jorge-huxley/intervalssync/tree/b3695dd0ad6a0ffbc3fdbea31a3876757a18221d), inspected 2026-10-15.
 [^4]: iGPSPORT, [international OIDC discovery](https://oauth.en.igpsport.com/.well-known/openid-configuration) and [China OIDC discovery](https://oauth.zh.igpsport.com/.well-known/openid-configuration), accessed 2026-09-09.
 [^5]: dengxuhui, [`igpsport-mcp` at `ca600bf`](https://github.com/dengxuhui/igpsport-mcp/tree/ca600bfa08d7c07a765fd594d43cc768c53493de), inspected 2026-09-09. This is community reverse engineering; its TLS/signing choices are not recommendations.
 [^6]: kamikadzem22, [`igpsport-unoffical-api` at `8e294cd`](https://github.com/kamikadzem22/igpsport-unoffical-api/tree/8e294cd6ccf9939f291223bbe66c82aaf28d417c), inspected 2026-09-09.
@@ -880,3 +963,5 @@ spike—not to guess URLs or replay credentials from third-party code.
 [^24]: Marco Weber et al., [“Heart Rate Variability-Derived Thresholds for Exercise Intensity Prescription in Endurance Sports: A Systematic Review”](https://pmc.ncbi.nlm.nih.gov/articles/PMC10354346/), *Sports Medicine - Open* 9, 2023.
 [^25]: Stephen Seiler and Espen Tønnessen, [“Intervals, Thresholds, and Long Slow Distance: the Role of Intensity and Duration in Endurance Training”](https://sportscience.sportsci.org/2009/ss.htm), *Sportscience* 13, 2009.
 [^26]: RunRacePlanner, [Heart Rate Zones Converter](https://runraceplanner.com/en/zones-converter/pulse) and its published [client conversion bundle](https://runraceplanner.com/_next/static/chunks/8353-3a51bd1bd6960531.js), inspected 2026-09-10.
+[^27]: iGPSPORT iOS workout-step editor UI observed 2026-10-14. It records visible UI choices only; no request/response payload was captured or retained.
+[^28]: Read-only detail retrieval for a disposable native iGPSPORT workout and three synthetic Intervals calendar workouts, performed 2026-10-14. This evidence was projected into field names and value categories only; no account IDs, names, descriptions, credentials, or raw payloads were retained.

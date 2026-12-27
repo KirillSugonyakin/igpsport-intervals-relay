@@ -29,10 +29,14 @@ existing activity as linked and does not rewrite its external ID.
 
 ## Planned workouts
 
-`upload-workouts` examines today through `WORKOUT_DAYS_AHEAD`, seven days by
-default. A new structured Intervals.icu workout is created once in iGPSPORT.
+`WORKOUT_DAYS_AHEAD` counts dates including today. The default window for
+`upload-workouts` includes today and the next six dates. A new structured Intervals.icu workout is created once in iGPSPORT.
 Changes to its name, date, description, activity type, or structured steps
 update the same custom workout when its identity can be established safely.
+
+After an accepted write, the exporter saves the remote ID as pending before
+checking the workout detail. Only a matching title and executable step tree
+confirm the fingerprint. A failed check retains the ID for the next update.
 
 When an event is replaced and identity is ambiguous, the relay records a
 conflict and makes no remote write. It does not guess which workout is the

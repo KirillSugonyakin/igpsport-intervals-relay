@@ -4,13 +4,13 @@ Status: current implemented design.
 
 ## Purpose and boundaries
 
-The relay connects two existing systems without becoming a third source of
-training truth:
+The relay connects iGPSPORT and Intervals.icu and can deliver completed activities to COROS.
 
 ```text
 iGPSPORT activities  -> Intervals.icu
 iGPSPORT workouts    <- Intervals.icu
 iGPSPORT rider data  <- Intervals.icu
+COROS activities     <- Intervals.icu
 ```
 
 iGPSPORT owns recorded activities. Intervals.icu owns planned workouts and the
@@ -44,7 +44,7 @@ At startup the shell supervisor:
 
 1. creates an owner-only upstream environment file;
 2. validates modes, intervals, timeouts, paths, and rider field selectors;
-3. runs the upstream account/configuration check;
+3. checks required local settings with `intervalssync check`;
 4. executes each configured mode immediately, in configured order;
 5. records a sanitized result and updates local health; and
 6. sleeps until the next mode is due.
@@ -56,15 +56,15 @@ cannot leave health permanently in a running state.
 ## Storage
 
 Docker mounts `/data/fits` and `/data/state` from the checkout. The former is
-optional retained source data. The latter holds two complementary stores:
+optional retained source data. Keep the following persistent state together in private backups.
 
 - upstream configuration is authoritative for activity/workout identities and
   export fingerprints;
 - relay SQLite is a sanitized operational mirror for run summaries,
-  observations, and advisory lifecycle actions.
+  workout observations and advisory actions. It also owns the COROS delivery ledger.
+- the optional COROS session and rotation checkpoint are credentials.
 
-Neither belongs in Git. They must be backed up and restored together when
-identity consistency matters.
+Keep all three out of Git. See [COROS activity export](../guides/coros.md).
 
 ## Operational interface
 
