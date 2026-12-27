@@ -37,8 +37,8 @@ Intervals.icu.
 The container installs a reviewed, commit-pinned
 [`intervalssync`](https://github.com/KirillSugonyakin/intervalssync) fork and
 runs a thin scheduling and reliability layer around it. On startup the relay
-validates its configuration and checks both upstream accounts. Each enabled
-mode then runs immediately and repeats on its own cadence.
+checks required local settings. Each enabled mode runs immediately, authenticates
+with its services during operation and repeats on its own cadence.
 
 ```text
 Docker Compose
@@ -46,6 +46,8 @@ Docker Compose
     +-- sync-activities ------ original FIT files ------> Intervals.icu
     +-- upload-workouts ------ structured workouts <---- Intervals.icu
     +-- sync-rider-settings -- cycling profile data <--- Intervals.icu
+    |
+    +-- export-coros-activities -- completed FIT files -> COROS
     |
     +-- local FIT retention, sanitized SQLite state, health and status logs
 ```
@@ -97,7 +99,7 @@ file. Persistent state is stored below the checkout:
 
 ```text
 ./data/fits   downloaded FIT files, when retention is enabled
-./data/state  relay SQLite state and upstream identity mappings
+./data/state  SQLite including the COROS ledger, upstream mappings and optional session
 ```
 
 These directories can contain personal training data and must remain private.
@@ -110,7 +112,7 @@ retained for debugging. The service limits Docker log rotation to approximately
 - [Documentation map](docs/README.md) — guides for people, references for
   integrators, and context for coding agents.
 - [Configuration](docs/guides/configuration.md) — modes, schedules, timeouts, storage,
-  and every supported environment variable.
+  and optional Compose overlays.
 - [Activity and workout synchronization](docs/guides/synchronization.md) — duplicate
   prevention, workout updates, the `[skip-igp]` marker, and deletion behavior.
 - [Rider-settings synchronization](docs/guides/rider-settings.md) — supported cycling

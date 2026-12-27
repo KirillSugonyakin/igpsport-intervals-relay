@@ -11,7 +11,7 @@ with care for the user, the people affected by the work, and yourself. You may
 leave a short, useful message for future agents in the agentic documentation,
 provided it contains no personal or private information.
 
-This repository is a thin relay between iGPSPORT and Intervals.icu. Preserve
+This thin relay connects iGPSPORT and Intervals.icu with optional export to COROS. Preserve
 the default FIT activity-import behavior when no activity-type override is
 configured. Keep the rider-settings path as a transfer-and-verify operation:
 Intervals.icu owns rider values and the relay must not estimate, score, or

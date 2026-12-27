@@ -24,14 +24,15 @@ The Compose configuration rotates five 2 MB JSON log files, retaining about
 
 ## Validate configuration or run once
 
-Validate credentials and required upstream configuration without starting the
-scheduler:
+Check required local settings without running a sync. A successful check alone
+cannot verify remote credentials.
 
 ```bash
 ENV_FILE=relay.env docker compose --env-file relay.env run --rm -e CHECK_ONLY=true relay
 ```
 
-Run every configured mode once in a disposable container:
+Stop the scheduled relay before starting another writer against the same state.
+Restart it afterwards. To run every configured mode once, use
 
 ```bash
 ENV_FILE=relay.env docker compose --env-file relay.env run --rm -e RUN_ONCE=true relay
@@ -41,7 +42,8 @@ Run only planned-workout export once:
 
 ```bash
 ENV_FILE=relay.env docker compose --env-file relay.env run --rm \
-  -e RELAY_MODE=upload-workouts -e RUN_ONCE=true relay
+  -e RELAY_MODE= -e RELAY_MODES=upload-workouts \
+  -e RIDER_SETTINGS_SYNC_ENABLED=false -e RUN_ONCE=true relay
 ```
 
 With `RELAY_MODES`, a one-shot run executes every listed mode in order. If
@@ -54,7 +56,7 @@ The container health check reads a local atomic status file and makes no
 network request. Health requires at least one completed successful scheduler
 cycle from the current process. With multiple modes, the container remains
 degraded until every enabled mode's latest run is successful; a successful
-activity run cannot conceal a failed workout or rider-settings run.
+activity run cannot conceal a failed workout, rider-settings or COROS run.
 
 Inspect the same check manually:
 
@@ -76,7 +78,8 @@ Back them up only to private storage.
 Before an upgrade that changes state formats, stop the service briefly and
 make one consistent backup of both the SQLite database and the upstream
 configuration below `./data/state`. Do not restore only one of them. Restoring
-old mappings after new uploads can cause duplicates.
+old mappings after new uploads can cause duplicates. Include the COROS delivery
+ledger and protect any session and pending rotation files as credentials.
 
 ## Updating
 
@@ -133,7 +136,7 @@ Install development requirements in an isolated Python environment, then run:
 
 ```bash
 python -m pytest -q
-bash -n scripts/sync-loop.sh deploy.sh
+for script in deploy.sh scripts/*.sh; do bash -n "$script" || exit 1; done
 ```
 
 The offline suite uses synthetic fixtures and fake upstream responses. Changes

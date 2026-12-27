@@ -17,6 +17,12 @@ normalized export fingerprints. Replacement events are rebound only when the
 candidate is unambiguous. Otherwise the cycle reports a conflict without a
 write.
 
+For COROS, preserve the account binding and SQLite delivery ledger. A pending
+import can outlive a process restart or session renewal. Check import evidence
+and the complete destination listing before attempting another registration.
+An uncertain match holds the upload. A destination activity type edit alone
+does not justify sending the FIT again.
+
 ## Observation before decision
 
 A workout cycle captures a sanitized Intervals calendar observation, runs the
@@ -36,7 +42,7 @@ Lifecycle actions are diagnostics and mapping-maintenance guidance.
 Health begins in a starting state and requires a completed successful scheduler
 cycle from the current process. With multiple modes, every enabled mode must
 have a current successful result. A later activity success cannot conceal a
-workout or rider-settings failure.
+workout, rider-settings or COROS failure.
 
 The acceptable idle age derives from the shortest configured interval plus a
 fixed margin. Process-session identity prevents a newly created container from

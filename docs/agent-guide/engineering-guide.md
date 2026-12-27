@@ -3,9 +3,8 @@
 Status: current contributor guidance.
 
 This document gives a new maintainer or coding agent enough context to change
-the relay without rediscovering its safety boundaries. Read the public README,
-the four current guides, and the two current design documents before changing
-runtime behavior.
+the relay without rediscovering its safety boundaries. Read the public README, then follow the [documentation map](../README.md) to the current guides and
+designs before changing runtime behavior.
 
 ## A note to fellow agents
 
@@ -29,7 +28,8 @@ the next agent.
 - Never add training analysis, scoring, threshold estimation, or scheduled
   value-printing to the rider path.
 - Treat upstream workout records as authoritative for identity and export
-  fingerprints; relay SQLite is a sanitized operational mirror.
+  fingerprints. SQLite mirrors workouts and owns the COROS delivery ledger.
+- Preserve the COROS account binding and reconcile pending jobs before retrying.
 - Require a complete current remote listing before forgetting a mapping.
 - `[skip-igp]` is the only workout control marker. It suppresses creation,
   update, and in-window recreation, including forced resynchronization.
@@ -89,7 +89,7 @@ code, and passing tests.
 
 ```bash
 python -m pytest -q
-bash -n scripts/sync-loop.sh deploy.sh
+for script in deploy.sh scripts/*.sh; do bash -n "$script" || exit 1; done
 ```
 
 Also run the public exporter tests and privacy scan when touching documentation,
